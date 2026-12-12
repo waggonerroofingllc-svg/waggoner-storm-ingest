@@ -26,7 +26,7 @@ Rules:
 - If `proline_project_id` is given and `address` is not, the address comes from the ProLine project. If the caller passes an address too, the caller's address wins.
 - If `lat`/`lng` are given they are used as-is (source shown as "coordinates supplied by caller"). Otherwise the US Census geocoder is used.
 - `claim_number` given by the caller overrides ProLine. Same for `carrier` and `homeowner`.
-- The property must be inside the Houston-area data box (lat 28.9-30.6, lon -96.6 to -94.5, minus a small margin). Outside it raises `RuntimeError`.
+- The property must be inside the Houston-area data box (lat 28.3-31.25, lon -97.05 to -93.7, minus a small margin). Outside it raises `RuntimeError`.
 - ProLine credentials are read from the environment (`PROLINE_PARTNER_KEY`, `PROLINE_COMPANY_KEY`). Never pass keys as arguments.
 
 Returns a dict:
