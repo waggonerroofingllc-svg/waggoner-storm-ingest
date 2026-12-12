@@ -107,3 +107,4 @@ Files: `storm_ingest/` (config, http, mrms, swaths, spc, nws, scan, pipeline, db
   * Once a day, from about 6 AM Central, the previous SPC day gets a full sweep regardless (safety net), recorded in last_daily_sweep_on.
   * Otherwise the run logs "quiet" and exits in a few seconds without downloading MRMS. If a gate source is unreachable, it scans anyway (fail open). If the state table cannot be read, it scans.
   * Backfill (--date) and manual runs without --gate are unchanged. --no-gate forces a scan.
+* **2026-12-12 - report coverage widened.** The Property Storm History Report data box (storm-report/sreport/common.py) is now the same ~100 mi Houston box as the ingest, "-97.05,28.3,-93.7,31.25" (was "-96.6,28.9,-94.5,30.6"). The cached MESH/SPC/warning data was rebuilt for the wider box, the Actions cache key is now report-cache-wide-*, and the release asset report-cache-seed was replaced with the wide cache.

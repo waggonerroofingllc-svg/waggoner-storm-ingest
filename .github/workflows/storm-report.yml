@@ -37,8 +37,8 @@ jobs:
             storm-report/cache/mesh
             storm-report/cache/spc
             storm-report/cache/warnings
-          key: report-cache-${{ github.run_id }}
-          restore-keys: report-cache-
+          key: report-cache-wide-${{ github.run_id }}
+          restore-keys: report-cache-wide-
       - name: Seed cache from release asset (cold cache only)
         if: steps.q.outputs.has_jobs == 'true'
         env:
@@ -58,3 +58,4 @@ jobs:
           PROLINE_PARTNER_KEY: ${{ secrets.PROLINE_PARTNER_KEY }}
           PROLINE_COMPANY_KEY: ${{ secrets.PROLINE_COMPANY_KEY }}
         run: python storm-report/worker.py
+

@@ -5,8 +5,9 @@ from zoneinfo import ZoneInfo
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # in the standalone repo the ingest package (storm_ingest/) sits one level above storm-report/
 INGEST = os.path.abspath(os.path.join(ROOT, ".."))
-# the report data box (and the cached MESH grids) are the Houston-area box below, independent of the ingest worker default service area
-os.environ.setdefault("STORM_BBOX", "-96.6,28.9,-94.5,30.6")
+# the report data box (and the cached MESH/SPC/warning data) is the same ~100 mi Houston box as the ingest worker default.
+# Cached grids are clipped to this box, so changing it means rebuilding the cache (new cache key + seed asset).
+os.environ.setdefault("STORM_BBOX", "-97.05,28.3,-93.7,31.25")
 CACHE = os.path.join(ROOT, "cache")
 for sub in ("spc", "warnings", "mesh", "tiles", "geocode"):
     os.makedirs(os.path.join(CACHE, sub), exist_ok=True)
