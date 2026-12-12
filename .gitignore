@@ -1,0 +1,22 @@
+# secrets / local env
+.env
+.env.*
+!.env.example
+# caches and local test databases
+cache/
+pgtest-data/
+venv/
+.venv/
+# logs and run output
+*.log
+*.out
+__pycache__/
+*.pyc
+# data outputs
+dry-run-output/
+out/
+data/
+*.geojson
+*.grib2
+*.grib2.gz
+*.npz

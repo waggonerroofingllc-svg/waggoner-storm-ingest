@@ -1,0 +1,13 @@
+certifi==2026.11.20
+charset-normalizer==3.5.3
+contourpy==1.4.0
+idna==3.22
+numpy==2.5.5
+packaging==26.4
+psycopg==3.3.10
+psycopg-binary==3.3.10
+pygrib==2.1.8
+pyproj==3.8.0
+requests==2.34.2
+shapely==2.2.0
+urllib3==2.8.0

@@ -1,0 +1,52 @@
+# Storm ingest worker on GitHub Actions (public repo waggonerroofingllc-svg/waggoner-storm-ingest).
+# Needs repo secret DATABASE_URL (Settings > Secrets and variables > Actions). If the ingest code is in a subfolder,
+# set WORKDIR below. NOTE: GitHub's cron is best-effort (runs often start 5-20 min late, or are skipped under load), and a
+# private repo's free quota (2,000 min/month) is exceeded by a 10-minute cadence unless the cache below hits; a PUBLIC repo is free.
+name: storm-ingest
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      backfill_date:
+        description: "Optional SPC day to backfill (YYYY-MM-DD) instead of a live run"
+        required: false
+concurrency:
+  group: storm-ingest          # never run two at once; a queued run replaces older queued ones
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  WORKDIR: .
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ${{ env.WORKDIR }}/requirements.txt
+      - run: pip install -r requirements.txt
+        working-directory: ${{ env.WORKDIR }}
+      # keep decoded hourly MESH tiles between runs so a run only decodes ~2 new grids (~5 s) instead of ~24 (~2 min)
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.WORKDIR }}/cache
+          key: mesh-cache-${{ github.run_id }}
+          restore-keys: mesh-cache-
+      - name: Live run
+        if: ${{ github.event.inputs.backfill_date == '' }}
+        working-directory: ${{ env.WORKDIR }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m storm_ingest
+      - name: Backfill
+        if: ${{ github.event.inputs.backfill_date != '' }}
+        working-directory: ${{ env.WORKDIR }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m storm_ingest --date "${{ github.event.inputs.backfill_date }}"
+      # a failed run turns the job red -> GitHub emails the repo admins. Optional heartbeat: set HEALTHCHECK_PING_URL secret.

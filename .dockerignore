@@ -1,0 +1,7 @@
+venv/
+cache/
+.env
+dry-run-output/
+pgtest-data/
+__pycache__/
+*.log

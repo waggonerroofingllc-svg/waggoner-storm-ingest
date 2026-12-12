@@ -1,0 +1,25 @@
+# Fly.io config for the always-on worker (RECOMMENDED). Not deployed.
+#   fly launch --no-deploy --copy-config --config deploy/fly/fly.toml     (from the ingest/ folder)
+#   fly secrets set DATABASE_URL='postgresql://...'                        (you type the secret; never commit it)
+#   fly deploy --config deploy/fly/fly.toml
+app = "waggoner-storm-ingest"
+primary_region = "iah"            # Houston
+
+[build]
+  dockerfile = "../../Dockerfile"
+
+[env]
+  STORM_BBOX = "-96.6,28.9,-94.5,30.6"
+  STORM_CACHE_DIR = "/app/cache"
+
+# no [http_service]: this is a background worker, nothing listens on a port
+[processes]
+  worker = "python -m storm_ingest --loop --interval 600 --active-interval 180"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"                  # GRIB2 decode peaks ~750 MB; 512 MB will be OOM-killed
+  processes = ["worker"]
+
+# Fly restarts a crashed machine automatically (default restart policy); keep exactly one machine:
+#   fly scale count 1
