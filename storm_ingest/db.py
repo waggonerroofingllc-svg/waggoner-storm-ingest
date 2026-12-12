@@ -50,6 +50,7 @@ class DbSink:
               where (e.max_size_in, e.max_spc_hail_in, e.max_wind_mph, e.status, e.end_time)
                     is distinct from (excluded.max_size_in, excluded.max_spc_hail_in, excluded.max_wind_mph,
                                       case when e.status='final' then 'final' else excluded.status end, excluded.end_time)
+                    or not ST_OrderingEquals(e.bbox, excluded.bbox)       -- service-area change: refresh the stored bbox too
               returning id, (xmax = 0)""",
               (r.day, config.SOURCE_LABEL, r.start, r.end, *config.BBOX, r.max_mesh_in, r.max_spc_hail_in, r.max_wind_mph, status))
             row = cur.fetchone()

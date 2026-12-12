@@ -31,12 +31,13 @@ jobs:
           cache-dependency-path: ${{ env.WORKDIR }}/requirements.txt
       - run: pip install -r requirements.txt
         working-directory: ${{ env.WORKDIR }}
+      # NOTE: cached tiles are clipped to the service-area bbox, so the cache key changed (mesh-cache-wide-) when the bbox was widened on 2026-12-12.
       # keep decoded hourly MESH tiles between runs so a run only decodes ~2 new grids (~5 s) instead of ~24 (~2 min)
       - uses: actions/cache@v4
         with:
           path: ${{ env.WORKDIR }}/cache
           key: mesh-cache-${{ github.run_id }}
-          restore-keys: mesh-cache-
+          restore-keys: mesh-cache-wide-
       - name: Live run
         if: ${{ github.event.inputs.backfill_date == '' }}
         working-directory: ${{ env.WORKDIR }}
