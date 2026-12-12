@@ -98,3 +98,5 @@ Files: `storm_ingest/` (config, http, mrms, swaths, spc, nws, scan, pipeline, db
 ## Change log
 * **2026-12-12 - service area widened.** The default STORM_BBOX is now "-97.05,28.3,-93.7,31.25" (about 100 miles around downtown Houston), matching the box used for the 2021-2026 backfill. The old default was "-96.6,28.9,-94.5,30.6". Events written under the old box have a smaller stored bbox and clipped swaths; re-run --date YYYY-MM-DD (workflow_dispatch backfill_date) to refresh any such day.
 * **2026-12-12 - two follow-up fixes for the wider area.** (1) Decoded MESH tiles in the Actions cache are clipped to the bbox, so the cache key is now mesh-cache-wide-* (old tiles are ignored). If you change STORM_BBOX again, change the key too. (2) db.py now also updates a stored event bbox when it differs (before, an otherwise unchanged event kept its old bbox).
+
+- 2026-12-12: schedule registration nudge (no behavior change).
