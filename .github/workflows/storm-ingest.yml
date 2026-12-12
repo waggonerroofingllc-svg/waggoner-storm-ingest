@@ -36,7 +36,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ env.WORKDIR }}/cache
-          key: mesh-cache-${{ github.run_id }}
+          key: mesh-cache-wide-${{ github.run_id }}
           restore-keys: mesh-cache-wide-
       - name: Live run
         if: ${{ github.event.inputs.backfill_date == '' }}
