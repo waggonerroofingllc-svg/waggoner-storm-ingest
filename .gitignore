@@ -20,3 +20,4 @@ data/
 *.grib2
 *.grib2.gz
 *.npz
+.before-counts.json
