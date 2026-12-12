@@ -1,3 +1,4 @@
+# schedule-owner: waggonerroofingllc-svg
 # Storm ingest worker on GitHub Actions (public repo waggonerroofingllc-svg/waggoner-storm-ingest).
 # Needs repo secret DATABASE_URL (Settings > Secrets and variables > Actions). If the ingest code is in a subfolder,
 # set WORKDIR below. NOTE: GitHub's cron is best-effort (runs often start 5-20 min late, or are skipped under load), and a

@@ -1,3 +1,4 @@
+# schedule-owner: waggonerroofingllc-svg
 # Property Storm History Report worker. Polls storm.report_jobs every ~5 min (GitHub's cron is best-effort: expect 5-20 min latency),
 # exits quickly when nothing is queued, otherwise renders PDFs with headless Chrome and uploads them to the private storm-reports bucket.
 # This repo and its logs are PUBLIC: the worker never prints addresses, names or claim numbers.
