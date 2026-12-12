@@ -35,7 +35,7 @@ Each run prints one JSON summary on stdout (per day: ok, event, counts of rows c
 | Variable | Required | Meaning |
 |---|---|---|
 | `DATABASE_URL` | yes (not for `--dry-run`) | Postgres connection string of the Supabase project (use a role that can write schema `storm`; the transaction pooler on port 6543 works - prepared statements are disabled). Store it only in the host's secret store. |
-| `STORM_BBOX` | no | `lon0,lat0,lon1,lat1`, default `-96.6,28.9,-94.5,30.6` |
+| `STORM_BBOX` | no | `lon0,lat0,lon1,lat1`, default `-97.05,28.3,-93.7,31.25` |
 | `STORM_WFOS` | no | NWS offices to read warnings from, default `HGX,EWX,LCH` |
 | `MIN_EVENT_CELLS` | no | MESH cells >= 0.75" needed to open an event (default 1; raise to 4 to ignore single-pixel radar blips) |
 | `STORM_CACHE_DIR` | no | decoded-grid / scan cache (default `./cache`, safe to delete) |
@@ -94,3 +94,6 @@ Same ramps as `../hail-swaths/README.md`. On the dark staff map: **severe-thunde
 ## Tests that were run (local PostgreSQL 17 + PostGIS 3.5 on this box)
 See the report in the hand-off message; reproduce with `./reset_testdb.sh` (creates 4 clearly fake `FAKE-TEST-*` customers), `tests/test_http_backoff.py`, `tests/test_star_rating.sql`.
 Files: `storm_ingest/` (config, http, mrms, swaths, spc, nws, scan, pipeline, db, filesink, cli), `migrations/`, `deploy/`, `tests/`, `Dockerfile`, `.env.example`.
+
+## Change log
+* **2026-12-12 - service area widened.** The default STORM_BBOX is now "-97.05,28.3,-93.7,31.25" (about 100 miles around downtown Houston), matching the box used for the 2021-2026 backfill. The old default was "-96.6,28.9,-94.5,30.6". Events written under the old box have a smaller stored bbox and clipped swaths; re-run --date YYYY-MM-DD (workflow_dispatch backfill_date) to refresh any such day.

@@ -1,8 +1,9 @@
 """Configuration. Everything secret comes from the environment; nothing is hard-coded."""
 import os
 
-# Houston service-area bbox: lon0,lat0,lon1,lat1 (override with STORM_BBOX)
-BBOX = tuple(float(x) for x in os.environ.get("STORM_BBOX", "-96.6,28.9,-94.5,30.6").split(","))
+# Houston service-area bbox: lon0,lat0,lon1,lat1 (override with STORM_BBOX). Default = about 100 mi around downtown Houston (29.76, -95.37),
+# the same box the 2021-2026 backfill used. (It was the smaller -96.6,28.9,-94.5,30.6 greater-Houston box until 2026-12-12.)
+BBOX = tuple(float(x) for x in os.environ.get("STORM_BBOX", "-97.05,28.3,-93.7,31.25").split(","))
 LON0, LAT0, LON1, LAT1 = BBOX
 
 SOURCE_LABEL = "MRMS MESH + SPC"       # storm_events.source (unique with event_date)
