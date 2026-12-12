@@ -1,0 +1,60 @@
+# Property Storm History Report worker. Polls storm.report_jobs every ~5 min (GitHub's cron is best-effort: expect 5-20 min latency),
+# exits quickly when nothing is queued, otherwise renders PDFs with headless Chrome and uploads them to the private storm-reports bucket.
+# This repo and its logs are PUBLIC: the worker never prints addresses, names or claim numbers.
+name: storm-report
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: storm-report
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: storm-report/requirements.txt
+      - run: pip install -r storm-report/requirements.txt
+      - name: Anything queued?
+        id: q
+        env:
+          REPORTS_DATABASE_URL: ${{ secrets.REPORTS_DATABASE_URL }}
+        run: python storm-report/queue_check.py
+      # Only public NOAA data is cached (no geocode results, no map tiles): MESH grids, SPC csv/json, warnings.
+      - name: Restore data cache
+        if: steps.q.outputs.has_jobs == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            storm-report/cache/mesh
+            storm-report/cache/spc
+            storm-report/cache/warnings
+          key: report-cache-${{ github.run_id }}
+          restore-keys: report-cache-
+      - name: Seed cache from release asset (cold cache only)
+        if: steps.q.outputs.has_jobs == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(ls storm-report/cache/mesh 2>/dev/null | head -1)" ]; then
+            gh release download report-cache-seed --pattern 'report-cache-seed.tar.gz' --dir /tmp && tar xzf /tmp/report-cache-seed.tar.gz -C storm-report || echo "no seed available"
+          fi
+      - name: Render reports
+        if: steps.q.outputs.has_jobs == 'true'
+        env:
+          REPORTS_DATABASE_URL: ${{ secrets.REPORTS_DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          WORKER_EMAIL: ${{ secrets.STORM_REPORT_WORKER_EMAIL }}
+          WORKER_PASSWORD: ${{ secrets.STORM_REPORT_WORKER_PASSWORD }}
+          PROLINE_PARTNER_KEY: ${{ secrets.PROLINE_PARTNER_KEY }}
+          PROLINE_COMPANY_KEY: ${{ secrets.PROLINE_COMPANY_KEY }}
+        run: python storm-report/worker.py
