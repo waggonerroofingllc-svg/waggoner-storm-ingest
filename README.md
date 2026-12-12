@@ -100,3 +100,10 @@ Files: `storm_ingest/` (config, http, mrms, swaths, spc, nws, scan, pipeline, db
 * **2026-12-12 - two follow-up fixes for the wider area.** (1) Decoded MESH tiles in the Actions cache are clipped to the bbox, so the cache key is now mesh-cache-wide-* (old tiles are ignored). If you change STORM_BBOX again, change the key too. (2) db.py now also updates a stored event bbox when it differs (before, an otherwise unchanged event kept its old bbox).
 
 - 2026-12-12: schedule registration nudge (no behavior change).
+* **2026-12-12 - cheap "should we scan?" gate (storm_ingest/gate.py).** We only log major storms, so the scheduled live run (python -m storm_ingest --gate, workflow storm-ingest, cron now every 15 min) first checks free sources for the service box (-97.05,28.3,-93.7,31.25) before any MRMS download:
+  * NWS Severe Thunderstorm / Tornado warnings for Texas from api.weather.gov (active now, or sent in the last 6 h) whose polygon touches the box;
+  * SPC storm reports for today's and yesterday's SPC day inside the box, from the last 6 h: hail >= 0.75" or wind >= 58 mph.
+  * If something qualifies, the normal scan runs and keeps running on every tick until 3 h after the last qualifying warning (its end time) or report, to catch the final MESH. That state is one row in storm.ingest_gate (migration 20261212190000 in the storm-map repo; the storm_ingest role can select/insert/update it), not the Actions cache.
+  * Once a day, from about 6 AM Central, the previous SPC day gets a full sweep regardless (safety net), recorded in last_daily_sweep_on.
+  * Otherwise the run logs "quiet" and exits in a few seconds without downloading MRMS. If a gate source is unreachable, it scans anyway (fail open). If the state table cannot be read, it scans.
+  * Backfill (--date) and manual runs without --gate are unchanged. --no-gate forces a scan.

@@ -5,7 +5,7 @@
 name: storm-ingest
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
     inputs:
       backfill_date:
@@ -43,7 +43,7 @@ jobs:
         working-directory: ${{ env.WORKDIR }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: python -m storm_ingest
+        run: python -m storm_ingest --gate
       - name: Backfill
         if: ${{ github.event.inputs.backfill_date != '' }}
         working-directory: ${{ env.WORKDIR }}

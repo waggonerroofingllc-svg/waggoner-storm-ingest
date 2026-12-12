@@ -31,6 +31,8 @@ def parse_args(argv=None):
     p.add_argument("--no-reconcile", action="store_true", help="live: skip finalizing yesterday")
     p.add_argument("--healthcheck", action="store_true")
     p.add_argument("--now", help="(testing) pretend it is this UTC time, ISO format")
+    p.add_argument("--gate", action="store_true", help="scheduled live run: cheap check first (NWS warnings + SPC reports); exit 'quiet' without MRMS if nothing qualifies")
+    p.add_argument("--no-gate", action="store_true", help="live run without the gate (always scan)")
     p.add_argument("--mesh-file", help="(testing) use this local MESH GRIB2(.gz) instead of downloading")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
@@ -144,7 +146,34 @@ def main(argv=None):
                                           "candidate_days": len(days), "candidates": [str(x) for x in days]})); return 0
                 results = backfill(days, sink, args)
             else:
+                gate_info = None
+                if args.gate and not args.no_gate and not args.dry_run:
+                    from . import gate
+                    now = utcnow(args)
+                    gs = gate.GateState(conn)
+                    try: state = gs.read()
+                    except Exception as e:
+                        conn.rollback(); state = {}; log.warning("gate state unavailable (%s); scanning", e.__class__.__name__)
+                        state = None
+                    if state is not None:
+                        d = gate.decide(now, state)
+                        gate_info = d
+                        if not d["scan"]:
+                            gs.write(decision="quiet")
+                            log.info("quiet: no qualifying NWS warning or SPC report in the Houston box, no follow-up pending (gate %.1fs); no MRMS download", d["seconds"])
+                            print(json.dumps({"ok": True, "quiet": True, "gate_seconds": d["seconds"], "run_at": dt.datetime.now(UTC).isoformat()}), flush=True)
+                            return 0
+                        log.info("gate: %s (%.1fs)", d["reason"], d["seconds"])
+                        gs.write(follow_until=d["follow_until"], last_qualifying_at=d["last_qualifying_at"], decision=d["reason"][:200])
                 results = live_run(sink, args)
+                if gate_info and gate_info["sweep"]:
+                    now = utcnow(args)
+                    prev = mrms.spc_day_of(now) - dt.timedelta(days=1)
+                    if not any(r.get("day") == str(prev) for r in results):
+                        results.append(run_day(prev, now=now, mode="final", sink=sink, args=args, mesh_source=args.mesh_source or "auto", allow_missing=True))
+                    if all(r["ok"] for r in results):
+                        gate.GateState(conn).write(sweep_on=now.astimezone(gate.CT).date(), decision="daily sweep done")
+                        log.info("daily sweep of %s done", prev)
             ok = all(r["ok"] for r in results)
             if args.scan and len(results) > 40:   # long backfills: keep stdout compact
                 results = [r for r in results if r.get("event") or not r["ok"]]
