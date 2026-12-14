@@ -1,12 +1,17 @@
 # schedule-owner: waggonerroofingllc-svg
-# Property Storm History Report worker. Polls storm.report_jobs every ~5 min (GitHub's cron is best-effort: expect 5-20 min latency),
-# exits quickly when nothing is queued, otherwise renders PDFs with headless Chrome and uploads them to the private storm-reports bucket.
+# Property Storm History Report worker. Started immediately by a workflow_dispatch that the database fires when a report is ordered (Supabase trigger + pg_net).
+# The schedule below stays as a fallback (GitHub's cron is best-effort: expect 5-20 min latency). Exits quickly when nothing is queued, otherwise renders PDFs with headless Chrome and uploads them to the private storm-reports bucket.
 # This repo and its logs are PUBLIC: the worker never prints addresses, names or claim numbers.
 name: storm-report
 on:
   schedule:
     - cron: "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
   workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Job to build first (optional; the worker still drains any other queued jobs)"
+        required: false
+        default: ""
 concurrency:
   group: storm-report
   cancel-in-progress: false
@@ -58,5 +63,11 @@ jobs:
           WORKER_PASSWORD: ${{ secrets.STORM_REPORT_WORKER_PASSWORD }}
           PROLINE_PARTNER_KEY: ${{ secrets.PROLINE_PARTNER_KEY }}
           PROLINE_COMPANY_KEY: ${{ secrets.PROLINE_COMPANY_KEY }}
+          JOB_ID: ${{ github.event.inputs.job_id }}
+          # Optional email of the finished PDF to the staff member who ordered it. OFF unless the repository variable REPORT_EMAIL_ENABLED is 'true'.
+          REPORT_EMAIL_ENABLED: ${{ vars.REPORT_EMAIL_ENABLED }}
+          REPORT_EMAIL_FROM: ${{ vars.REPORT_EMAIL_FROM }}
+          REPORT_EMAIL_SMTP_USER: ${{ secrets.REPORT_EMAIL_SMTP_USER }}
+          REPORT_EMAIL_SMTP_PASSWORD: ${{ secrets.REPORT_EMAIL_SMTP_PASSWORD }}
         run: python storm-report/worker.py
 

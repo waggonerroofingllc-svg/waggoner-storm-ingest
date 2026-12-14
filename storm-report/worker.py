@@ -17,7 +17,7 @@ logging.basicConfig(level=logging.ERROR, stream=sys.stderr)       # sreport / ht
 
 MAX_JOBS = int(os.environ.get("MAX_JOBS", "5"))
 STALE_MIN = 25
-SECRET_VARS = ["REPORTS_DATABASE_URL", "WORKER_PASSWORD", "SUPABASE_PUBLISHABLE_KEY", "PROLINE_PARTNER_KEY", "PROLINE_COMPANY_KEY"]
+SECRET_VARS = ["REPORTS_DATABASE_URL", "WORKER_PASSWORD", "REPORT_EMAIL_SMTP_PASSWORD", "SUPABASE_PUBLISHABLE_KEY", "PROLINE_PARTNER_KEY", "PROLINE_COMPANY_KEY"]
 
 def scrub(s):
     s = str(s)
@@ -34,10 +34,10 @@ def requeue_stale(conn):
 def claim(conn):
     with conn.cursor() as c:
         c.execute("""update storm.report_jobs set status='running', started_at=now(), updated_at=now(), error=null
-                     where id = (select id from storm.report_jobs where status='queued' order by created_at limit 1 for update skip locked)
-                     returning id, address, lat, lng, proline_project_id, claim_number, carrier, homeowner, date_of_loss, years""")
+                     where id = (select id from storm.report_jobs where status='queued' order by (id::text = %s) desc, created_at limit 1 for update skip locked)
+                     returning id, address, lat, lng, proline_project_id, claim_number, carrier, homeowner, date_of_loss, years, requester_email, requester_name""", (os.environ.get("JOB_ID") or "",))
         row = c.fetchone()
-    return None if not row else dict(zip(["id", "address", "lat", "lng", "proline_project_id", "claim_number", "carrier", "homeowner", "date_of_loss", "years"], row))
+    return None if not row else dict(zip(["id", "address", "lat", "lng", "proline_project_id", "claim_number", "carrier", "homeowner", "date_of_loss", "years", "requester_email", "requester_name"], row))
 
 _token = {}
 def storage_token():
@@ -71,6 +71,11 @@ def run_job(conn, job):
         upload(path, pdf)
         s = dict(res["summary"]); s["pdf_bytes"] = len(pdf); s["runtime_s"] = res["runtime_s"]
         finish(conn, job["id"], ok=True, pdf_path=path, summary=s)
+        try:                                   # optional email to the staff member who ordered it; OFF unless REPORT_EMAIL_ENABLED is set. Never fails the job.
+            import emailer
+            st = emailer.email_job(conn, job, pdf, res["summary"])
+            if st != "off": print(f"job {job['id']}: email {st}", flush=True)
+        except Exception: print(f"job {job['id']}: email step error", flush=True)
     return res["runtime_s"]
 
 def main():
