@@ -8,3 +8,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python .github/smtp_probe.py
+        env:
+          REPORT_EMAIL_SMTP_USER: ${{ secrets.REPORT_EMAIL_SMTP_USER }}
+          REPORT_EMAIL_SMTP_PASSWORD: ${{ secrets.REPORT_EMAIL_SMTP_PASSWORD }}
