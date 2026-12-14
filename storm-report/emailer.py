@@ -64,8 +64,15 @@ def email_job(conn, job, pdf_bytes, summary, env=os.environ, sender=send):
             msg = build_message(to=to, name=job.get("requester_name"), address=job.get("address") or (summary or {}).get("address"), claim_number=claim,
                                 pdf_bytes=pdf_bytes, filename="Property-Storm-History-Report.pdf")
             sender(msg, env); status = "sent"
-    except Exception:
+    except Exception as ex:
         status = "failed"
+        # Public log: exception class + SMTP reply code + scrubbed server text only (never credentials, addresses or claim numbers).
+        detail = str(getattr(ex, "smtp_error", "") or ex)
+        for k in ("REPORT_EMAIL_SMTP_PASSWORD", "REPORT_EMAIL_SMTP_USER"):
+            v = os.environ.get(k)
+            if v: detail = detail.replace(v, "***")
+        detail = re.sub(r"[\w.+-]+@[\w.-]+", "<email>", detail)
+        print(f"email error: {ex.__class__.__name__} {getattr(ex, 'smtp_code', '')} {detail[:200]}", flush=True)
     try:
         with conn.cursor() as c: c.execute("update storm.report_jobs set email_status=%s, emailed_at=case when %s='sent' then now() end where id=%s", (status, status, job["id"]))
     except Exception: pass
