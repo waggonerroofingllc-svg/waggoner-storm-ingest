@@ -19,6 +19,7 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(prog="storm_ingest", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--date", help="backfill this SPC day (YYYY-MM-DD)")
     p.add_argument("--from", dest="date_from"); p.add_argument("--to", dest="date_to")
+    p.add_argument("--days", help="backfill a comma-separated list of SPC days (YYYY-MM-DD,YYYY-MM-DD,...)")
     p.add_argument("--dry-run", action="store_true", help="write GeoJSON to --out instead of the database")
     p.add_argument("--out", default="dry-run-output")
     p.add_argument("--mesh-source", choices=["auto", "live", "archive"], default=None,
@@ -164,7 +165,10 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, lambda *_: stop.update(flag=True))
     try:
         while True:
-            if args.date or args.date_from:
+            if args.days:
+                days = sorted({dt.date.fromisoformat(x.strip()) for x in args.days.split(",") if x.strip()})
+                results = backfill(days, sink, args)
+            elif args.date or args.date_from:
                 d0 = dt.date.fromisoformat(args.date or args.date_from)
                 d1 = dt.date.fromisoformat(args.date_to or args.date or args.date_from)
                 days = [d0 + dt.timedelta(days=i) for i in range((d1 - d0).days + 1)]
@@ -211,7 +215,14 @@ def main(argv=None):
             extra = None
             if not args.dry_run:
                 now2 = utcnow(args)
-                if args.date or args.date_from:
+                if args.days:      # day list: sync the extra report sources one SPC day at a time (small requests)
+                    extra = {}
+                    for r in results:
+                        if r.get("ok") and r.get("event"):
+                            d = dt.date.fromisoformat(r["day"]); w0, w1 = mrms.spc_day_window(d)
+                            x = sync_extra(conn, args, w0, min(w1, now2))
+                            extra[r["day"]] = {k: (v if k == "errors" else v.get("inserted")) for k, v in (x or {}).items() if k != "range" and isinstance(v, dict)}
+                elif args.date or args.date_from:
                     d0 = dt.date.fromisoformat(args.date or args.date_from); d1 = dt.date.fromisoformat(args.date_to or args.date or args.date_from)
                     extra = sync_extra(conn, args, mrms.spc_day_window(d0)[0], min(mrms.spc_day_window(d1)[1], now2))
                 else:

@@ -135,6 +135,8 @@ def final_grid(day, *, source="auto"):
     if source in ("live", "auto"):
         tries.append(live_url("MESH_Max_1440min", f"MRMS_MESH_Max_1440min_{stamp}"))
     if source in ("archive", "auto"):
+        if config.MRMS_AWS_BASE:   # AWS open-data copy: fast, no rate limit, same file as NCEP; fills days the Iowa archive lacks
+            tries.append(f"{config.MRMS_AWS_BASE}/MESH_Max_1440min_00.50/{t:%Y%m%d}/MRMS_MESH_Max_1440min_{stamp}")
         prefixes = ("MRMS_Max_1440min", "MESH_Max_1440min") if t.year <= 2022 else ("MESH_Max_1440min", "MRMS_Max_1440min")  # file naming changed in 2023
         for prefix in prefixes:
             tries.append(f"{config.MRMS_ARCHIVE_BASE}/{t:%Y/%m/%d}/mrms/ncep/MESH_Max_1440min/{prefix}_{stamp}")

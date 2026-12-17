@@ -12,6 +12,9 @@ on:
       backfill_date:
         description: "Optional SPC day to backfill (YYYY-MM-DD) instead of a live run"
         required: false
+      backfill_days:
+        description: "Optional comma-separated SPC days to backfill (YYYY-MM-DD,YYYY-MM-DD,...) instead of a live run"
+        required: false
 concurrency:
   group: storm-ingest          # never run two at once; a queued run replaces older queued ones
   cancel-in-progress: false
@@ -22,7 +25,7 @@ env:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 30          # live runs take ~1-3 min; the longer limit is only for multi-day backfills
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,7 +43,7 @@ jobs:
           key: mesh-cache-wide-${{ github.run_id }}
           restore-keys: mesh-cache-wide-
       - name: Live run
-        if: ${{ github.event.inputs.backfill_date == '' }}
+        if: ${{ github.event.inputs.backfill_date == '' && github.event.inputs.backfill_days == '' }}
         working-directory: ${{ env.WORKDIR }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -51,4 +54,11 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python -m storm_ingest --date "${{ github.event.inputs.backfill_date }}"
+      - name: Backfill day list
+        if: ${{ github.event.inputs.backfill_days != '' }}
+        working-directory: ${{ env.WORKDIR }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKFILL_DAYS: ${{ github.event.inputs.backfill_days }}
+        run: python -m storm_ingest --days "$BACKFILL_DAYS" --day-delay 1
       # a failed run turns the job red -> GitHub emails the repo admins. Optional heartbeat: set HEALTHCHECK_PING_URL secret.
