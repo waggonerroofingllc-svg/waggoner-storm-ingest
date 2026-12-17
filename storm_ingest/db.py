@@ -77,7 +77,8 @@ class DbSink:
                   insert into storm.hail_reports as t (event_id, reported_at, size_in, location, county, state, geom, remarks, source_url)
                   values (%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326), %s,%s)
                   on conflict (reported_at, geom, size_in) do update set event_id=excluded.event_id, location=excluded.location,
-                    county=excluded.county, state=excluded.state, remarks=excluded.remarks, source_url=excluded.source_url
+                    county=excluded.county, state=excluded.state, remarks=excluded.remarks, source_url=excluded.source_url,
+                    source='SPC', source_id=null
                   where (t.event_id, t.location, t.county, t.state, t.remarks) is distinct from
                         (excluded.event_id, excluded.location, excluded.county, excluded.state, excluded.remarks)
                   returning (xmax = 0)""", (event_id, h["time"], h["size_in"], h["location"], h["county"], h["state"], h["lon"], h["lat"], h["remarks"], h["source_url"]))
@@ -93,7 +94,8 @@ class DbSink:
                   insert into storm.wind_reports as t (event_id, reported_at, speed_mph, location, county, state, geom, remarks, source_url)
                   values (%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s,%s),4326), %s,%s)
                   on conflict (reported_at, geom, speed_mph) do update set event_id=excluded.event_id, location=excluded.location,
-                    county=excluded.county, state=excluded.state, remarks=excluded.remarks, source_url=excluded.source_url
+                    county=excluded.county, state=excluded.state, remarks=excluded.remarks, source_url=excluded.source_url,
+                    source='SPC', source_id=null
                   where (t.event_id, t.location, t.county, t.state, t.remarks) is distinct from
                         (excluded.event_id, excluded.location, excluded.county, excluded.state, excluded.remarks)
                   returning (xmax = 0)""", (event_id, w["time"], w["speed_mph"], w["location"], w["county"], w["state"], w["lon"], w["lat"], w["remarks"], w["source_url"]))

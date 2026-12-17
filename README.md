@@ -108,3 +108,19 @@ Files: `storm_ingest/` (config, http, mrms, swaths, spc, nws, scan, pipeline, db
   * Otherwise the run logs "quiet" and exits in a few seconds without downloading MRMS. If a gate source is unreachable, it scans anyway (fail open). If the state table cannot be read, it scans.
   * Backfill (--date) and manual runs without --gate are unchanged. --no-gate forces a scan.
 * **2026-12-12 - report coverage widened.** The Property Storm History Report data box (storm-report/sreport/common.py) is now the same ~100 mi Houston box as the ingest, "-97.05,28.3,-93.7,31.25" (was "-96.6,28.9,-94.5,30.6"). The cached MESH/SPC/warning data was rebuilt for the wider box, the Actions cache key is now report-cache-wide-*, and the release asset report-cache-seed was replaced with the wide cache.
+
+## Extra report sources (LSR, CoCoRaHS, ASOS)
+
+`storm_ingest/extra_reports.py` adds NWS Local Storm Reports (Iowa Environmental Mesonet), CoCoRaHS volunteer hail reports
+(>= 0.75 in) and measured ASOS/AWOS gusts >= 50 mph (one per station per storm day, storm-event days only) to the existing
+`storm.hail_reports` / `storm.wind_reports` tables, labelled in the `source` column (SPC | LSR | CoCoRaHS | ASOS).
+Reports are attached to the storm event of their SPC day; reports on days without an event are not stored.
+Duplicates of SPC reports (same magnitude, within 1 km and 15 min) are skipped; SPC always wins.
+mPING is not included: its API needs approved access credentials.
+
+Live runs (including quiet gate ticks) sync the last 3 days. Manual use:
+
+    python -m storm_ingest --extra-reports --from 2023-12-16 --to 2026-12-16   # backfill
+    python -m storm_ingest --extra-reports --extra-days 3
+
+Schema: `migrations/005_extra_report_sources.sql`.

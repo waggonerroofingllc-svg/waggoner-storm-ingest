@@ -6,6 +6,8 @@
   --dry-run [--out DIR]        write GeoJSON files instead of touching the database (no DATABASE_URL needed)
   --loop                       stay running (always-on worker): live run every --interval s (--active-interval s while hail is falling)
   --healthcheck                exit 1 if the newest MRMS file on NCEP is stale
+  --extra-reports              sync extra report sources (NWS LSR, CoCoRaHS hail, ASOS gusts >= 50 mph) and exit
+  --extra-days N               with --extra-reports: days back to sync (default 3); backfill uses --from/--to
 """
 import argparse, datetime as dt, json, logging, os, signal, sys, time
 from . import config, http, mrms, pipeline
@@ -34,6 +36,9 @@ def parse_args(argv=None):
     p.add_argument("--gate", action="store_true", help="scheduled live run: cheap check first (NWS warnings + SPC reports); exit 'quiet' without MRMS if nothing qualifies")
     p.add_argument("--no-gate", action="store_true", help="live run without the gate (always scan)")
     p.add_argument("--mesh-file", help="(testing) use this local MESH GRIB2(.gz) instead of downloading")
+    p.add_argument("--extra-reports", action="store_true", help="only sync extra report sources (LSR, CoCoRaHS, ASOS)")
+    p.add_argument("--extra-days", type=int, default=3)
+    p.add_argument("--no-extra", action="store_true", help="skip the extra report sources in live runs")
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
 
@@ -114,11 +119,38 @@ def healthcheck(args):
         finally: conn.close()
     print(json.dumps(out)); return 0 if out["ok"] else 1
 
+def sync_extra(conn, args, start, end):
+    """Extra report sources (LSR / CoCoRaHS / ASOS). Never fails the main ingest: errors are reported in the result."""
+    if conn is None or args.no_extra: return None
+    from . import extra_reports
+    try:
+        res = extra_reports.sync(conn, start, end)
+        log.info("extra reports: %s", json.dumps(res, default=str))
+        return res
+    except Exception as e:
+        try: conn.rollback()
+        except Exception: pass
+        log.warning("extra reports failed: %s: %s", e.__class__.__name__, e)
+        return {"ok": False, "error": f"{e.__class__.__name__}: {e}"[:300]}
+
 def main(argv=None):
     args = parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stderr)
     if args.healthcheck: return healthcheck(args)
     if args.scan_only: args.dry_run = True        # never needs a database
+
+    if args.extra_reports:
+        from . import db, extra_reports
+        now = utcnow(args)
+        if args.date_from or args.date:
+            d0 = dt.date.fromisoformat(args.date_from or args.date); d1 = dt.date.fromisoformat(args.date_to or args.date or args.date_from)
+            start, end = mrms.spc_day_window(d0)[0], min(mrms.spc_day_window(d1)[1], now)
+        else:
+            start, end = now - dt.timedelta(days=args.extra_days), now
+        conn = db.connect()
+        try: res = extra_reports.sync(conn, start, end)
+        finally: conn.close()
+        print(json.dumps({"ok": not res["errors"], "extra_reports": res}, default=str)); return 0 if not res["errors"] else 1
 
     conn = None
     if args.dry_run:
@@ -161,7 +193,9 @@ def main(argv=None):
                         if not d["scan"]:
                             gs.write(decision="quiet")
                             log.info("quiet: no qualifying NWS warning or SPC report in the Houston box, no follow-up pending (gate %.1fs); no MRMS download", d["seconds"])
-                            print(json.dumps({"ok": True, "quiet": True, "gate_seconds": d["seconds"], "run_at": dt.datetime.now(UTC).isoformat()}), flush=True)
+                            # LSRs / CoCoRaHS can arrive late; a cheap extra-source sync still runs on quiet ticks (last 3 days)
+                            extra = sync_extra(conn, args, now - dt.timedelta(days=3), now)
+                            print(json.dumps({"ok": True, "quiet": True, "gate_seconds": d["seconds"], "extra_reports": extra, "run_at": dt.datetime.now(UTC).isoformat()}, default=str), flush=True)
                             return 0
                         log.info("gate: %s (%.1fs)", d["reason"], d["seconds"])
                         gs.write(follow_until=d["follow_until"], last_qualifying_at=d["last_qualifying_at"], decision=d["reason"][:200])
@@ -174,10 +208,18 @@ def main(argv=None):
                     if all(r["ok"] for r in results):
                         gate.GateState(conn).write(sweep_on=now.astimezone(gate.CT).date(), decision="daily sweep done")
                         log.info("daily sweep of %s done", prev)
+            extra = None
+            if not args.dry_run:
+                now2 = utcnow(args)
+                if args.date or args.date_from:
+                    d0 = dt.date.fromisoformat(args.date or args.date_from); d1 = dt.date.fromisoformat(args.date_to or args.date or args.date_from)
+                    extra = sync_extra(conn, args, mrms.spc_day_window(d0)[0], min(mrms.spc_day_window(d1)[1], now2))
+                else:
+                    extra = sync_extra(conn, args, now2 - dt.timedelta(days=3), now2)
             ok = all(r["ok"] for r in results)
             if args.scan and len(results) > 40:   # long backfills: keep stdout compact
                 results = [r for r in results if r.get("event") or not r["ok"]]
-            print(json.dumps({"ok": ok, "run_at": dt.datetime.now(UTC).isoformat(), "results": results}, default=str), flush=True)
+            print(json.dumps({"ok": ok, "run_at": dt.datetime.now(UTC).isoformat(), "results": results, "extra_reports": extra}, default=str), flush=True)
             ping = os.environ.get("HEALTHCHECK_PING_URL")                 # optional dead-man's-switch (healthchecks.io style)
             if ping and ok:
                 try: http.get(ping, tries=2, timeout=(5, 10))
