@@ -65,3 +65,11 @@ as $function$
       from cust c), '[]'::jsonb))
   )
 $function$;
+
+-- CoCoRaHS and ASOS rows carry no county; the ingest role fills it from the nearest parcel's county name only
+-- (SECURITY DEFINER so storm_ingest needs no read access to parcel/owner data).
+create or replace function storm.nearest_county(lon double precision, lat double precision)
+ returns text language sql stable security definer set search_path = storm, extensions, public
+as $f$ select initcap(p.county) from storm.parcels p order by p.geom <-> ST_SetSRID(ST_MakePoint(lon, lat), 4326) limit 1 $f$;
+revoke all on function storm.nearest_county(double precision, double precision) from public;
+grant execute on function storm.nearest_county(double precision, double precision) to storm_ingest;

@@ -246,6 +246,16 @@ def _sync_table(conn, table, new, start, end, dry):
         for i in range(0, len(deletes), BATCH):
             cur.execute(f"delete from storm.{table} where id = any(%s) and source <> 'SPC'", (list(set(deletes[i:i + BATCH])),))
         mag = "size_in" if table == "hail_reports" else "speed_mph"
+        for n in inserts:                       # CoCoRaHS / ASOS carry no county: use the county of the nearest parcel (county name only)
+            if n["county"] is None:
+                try:
+                    cur.execute("savepoint county_lookup")
+                    cur.execute("select storm.nearest_county(%s, %s)", (n["lon"], n["lat"]))
+                    row = cur.fetchone(); n["county"] = row[0] if row else None
+                    cur.execute("release savepoint county_lookup")
+                except Exception:
+                    cur.execute("rollback to savepoint county_lookup")
+            if n["state"] is None: n["state"] = "TX"
         for i in range(0, len(inserts), BATCH):
             for n in inserts[i:i + BATCH]:
                 cur.execute(f"""insert into storm.{table} (event_id, reported_at, {mag}, location, county, state, geom, remarks, source_url, source, source_id, reporter)
